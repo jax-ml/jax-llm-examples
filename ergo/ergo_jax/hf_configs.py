@@ -1,0 +1,55 @@
+# Copyright 2026 The JAX Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""HuggingFace config snapshots for Amazon Ergo."""
+
+ERGO_CONFIG_JSON = """
+{
+  "architectures": [
+    "ErgoForCausalLM"
+  ],
+  "bos_token_id": 2,
+  "eos_token_id": 1,
+  "first_dense_intermediate_size": 32768,
+  "global_attention_every_n_layers": 4,
+  "global_attention_scale": null,
+  "head_dim": 128,
+  "hidden_size": 8192,
+  "intermediate_size": 4096,
+  "local_attention_window": 512,
+  "max_position_embeddings": 1048576,
+  "model_flavor": "55b",
+  "model_type": "ergo",
+  "moe_expert_output_rms_norm": true,
+  "moe_intermediate_size": 4096,
+  "moe_latent_size": 0,
+  "moe_load_balance_strategy": "deepseek",
+  "moe_routed_scaling_factor": 2.8284271247461903,
+  "moe_routing_method": "sigmoid_topk",
+  "num_attention_heads": 64,
+  "num_dense_blocks": 1,
+  "num_experts": 256,
+  "num_experts_per_tok": 8,
+  "num_hidden_layers": 64,
+  "num_key_value_heads": 8,
+  "pad_token_id": 0,
+  "rms_norm_eps": 1e-12,
+  "rope_theta": 1000000.0,
+  "shared_intermediate_size": 8192,
+  "source_tp_size": 1,
+  "tie_word_embeddings": false,
+  "torch_dtype": "bfloat16",
+  "vocab_size": 262144
+}
+"""
