@@ -911,9 +911,12 @@ def attention_kernel(
                 q_seq, kv_seq, segment_ids.q, segment_ids.kv, q_offset, kv_offset, cfg.causal, sliding_window
             )
             if which_platform(cfg) == "tpu":
-                attn_fn = lambda q, k, v, segment_ids, mask: (
-                    splash.make_splash_mqa_single_device(mask=mask, block_sizes=block_sizes)(q, k, v, segment_ids)
-                )
+                def attn_fn(q, k, v, segment_ids, mask):
+                    kernel = splash.make_splash_mqa_single_device(mask=mask, block_sizes=block_sizes)
+                    # JAX 0.10.2-0.12.2 turns is_dynamic_mask into a traced bool[]; keep it a Python bool.
+                    if not isinstance(kernel.fwd_mask_info.is_dynamic_mask, bool):
+                        kernel.fwd_mask_info = kernel.fwd_mask_info._replace(is_dynamic_mask=True)
+                    return kernel(q, k, v, segment_ids)
             else:
 
                 def attn_fn(q, k, v, _, mask):
