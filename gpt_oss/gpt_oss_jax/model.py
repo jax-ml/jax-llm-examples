@@ -717,10 +717,11 @@ def attention_kernel(
             kw = dict(causal=True, sliding_window=sliding_window)
             mask = make_attention_mask(q_seq, kv_seq, q_segment_ids, kv_segment_ids, q_offset, kv_offset, **kw)
             mask = jnp.broadcast_to(mask, (mask.shape[0], q.shape[-3], mask.shape[-2], mask.shape[-1]))[0, :, :, :]
-            attn_fn = lambda q, k, v, segment_ids, sinks, mask: splash.make_splash_mqa_single_device(
-                mask=mask, block_sizes=block_sizes
-            )(q, k, v, segment_ids, sinks)
-            return attn_fn(q, k, v, segment_ids, sinks, mask)
+            kernel = splash.make_splash_mqa_single_device(mask=mask, block_sizes=block_sizes)
+            # JAX 0.10.2-0.12.2 turns is_dynamic_mask into a traced bool[]; keep it a Python bool.
+            if not isinstance(kernel.fwd_mask_info.is_dynamic_mask, bool):
+                kernel.fwd_mask_info = kernel.fwd_mask_info._replace(is_dynamic_mask=True)
+            return kernel(q, k, v, segment_ids, sinks)
 
         segment_ids = splash.SegmentIds(q=q_segment_ids, kv=kv_segment_ids)
         if k_scale is not None:

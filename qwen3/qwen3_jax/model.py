@@ -760,7 +760,12 @@ def attention_kernel(
         def attn_dynamic_fn(q, k, v, segment_ids):  # when the offsets are different (chunked prefill)
             q_segment_ids, kv_segment_ids = segment_ids.q, segment_ids.kv
             mask = make_attention_mask(q_seq, kv_seq, q_segment_ids, kv_segment_ids, q_offset, kv_offset, causal=True)
-            attn_fn = lambda q, k, v, segment_ids, mask: splash.make_splash_mqa_single_device(mask=mask, block_sizes=block_sizes)(q, k, v, segment_ids)
+            def attn_fn(q, k, v, segment_ids, mask):
+                kernel = splash.make_splash_mqa_single_device(mask=mask, block_sizes=block_sizes)
+                # JAX 0.10.2-0.12.2 turns is_dynamic_mask into a traced bool[]; keep it a Python bool.
+                if not isinstance(kernel.fwd_mask_info.is_dynamic_mask, bool):
+                    kernel.fwd_mask_info = kernel.fwd_mask_info._replace(is_dynamic_mask=True)
+                return kernel(q, k, v, segment_ids)
             attn_fn = jax.vmap(attn_fn, (0, 0, 0, None, None)) # map over kv heads for mqa
             attn_fn = jax.vmap(attn_fn, (0, 0, 0, 0, 0))  # map over batch
             return attn_fn(q, k, v, segment_ids, mask)
