@@ -844,12 +844,11 @@ def attention_kernel(
                 # map segment ids to enforce chunk local attention
                 # this is incompatible with sequence packing, we're assuming 1 segment per row
                 local_q_segment_ids = ((jnp.arange(q_segment_ids.shape[-1]) - starts[:, None]) // attn_chunk_size) + 1
-                q_segment_ids = jnp.where((q_segment_ids != 0) & (local_q_segment_ids > 0), q_segment_ids, 0)
+                q_segment_ids = jnp.where((q_segment_ids != 0) & (local_q_segment_ids > 0), local_q_segment_ids, 0)
                 local_kv_segment_ids = ((jnp.arange(kv_segment_ids.shape[-1]) - starts[:, None]) // attn_chunk_size) + 1
                 kv_segment_ids = jnp.where((kv_segment_ids != 0) & (local_kv_segment_ids > 0), local_kv_segment_ids, 0)
                 # add sliding window attention mask to lower bound the chunk local attention sparsity
-                local_window_mask = mask_lib.LocalMask((q.shape[-2], k.shape[-2]), (attn_chunk_size, None), 0)
-                mask = mask_lib.LogicalAnd(mask, local_window_mask)
+                mask = mask_lib.LocalMask((q.shape[-2], k.shape[-2]), (attn_chunk_size - 1, 0), 0)
             mask = mask_lib.MultiHeadMask([mask for _ in range(q.shape[-3])])
             segment_ids = splash.SegmentIds(q=q_segment_ids, kv=kv_segment_ids)
             block_q, block_kv = min(q.shape[-2], 512), min(k.shape[-2], 1024)
@@ -940,7 +939,7 @@ def attention_block(
     # Compute attention
     with jax.named_scope("attention"):
         attn_args = (q, k, v, q_segment_ids, kv_segment_ids, q_offset, kv_offset)
-        attn_chunk_size = None if not is_nope else cfg.attn_chunk_size
+        attn_chunk_size = None if is_nope else cfg.attn_chunk_size
         if (cfg.use_prefill_attn_kernel and q.shape[-2] != 1) or (cfg.use_decode_attn_kernel and q.shape[-2] == 1):
             attn_out = attention_kernel(*attn_args, starts, lengths, cfg=cfg, attn_chunk_size=attn_chunk_size)
         else:
