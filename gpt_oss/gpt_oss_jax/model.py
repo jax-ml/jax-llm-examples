@@ -705,9 +705,7 @@ def attention_kernel(
         block_sizes = splash.BlockSizes(block_q=block_q, block_kv=block_kv, block_kv_compute=block_kv)
 
         # for prefill with an empty cache
-        mask = mask_lib.LogicalAnd(
-            mask_lib.CausalMask((q_seq, kv_seq)), mask_lib.LocalMask((q_seq, kv_seq), (sliding_window, None), 0)
-        )
+        mask = mask_lib.LocalMask((q_seq, kv_seq), (None if sliding_window is None else sliding_window - 1, 0), 0)
         mask = mask_lib.MultiHeadMask([mask for _ in range(q.shape[-3])])
         attn_static_fn = lambda q, k, v, segment_ids, sinks: splash.make_splash_mqa_single_device(
             mask=mask, block_sizes=block_sizes

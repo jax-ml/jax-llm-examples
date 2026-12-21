@@ -848,8 +848,7 @@ def attention_kernel(
                 local_kv_segment_ids = ((jnp.arange(kv_segment_ids.shape[-1]) - starts[:, None]) // attn_chunk_size) + 1
                 kv_segment_ids = jnp.where((kv_segment_ids != 0) & (local_kv_segment_ids > 0), local_kv_segment_ids, 0)
                 # add sliding window attention mask to lower bound the chunk local attention sparsity
-                local_window_mask = mask_lib.LocalMask((q.shape[-2], k.shape[-2]), (attn_chunk_size, None), 0)
-                mask = mask_lib.LogicalAnd(mask, local_window_mask)
+                mask = mask_lib.LocalMask((q.shape[-2], k.shape[-2]), (attn_chunk_size - 1, 0), 0)
             mask = mask_lib.MultiHeadMask([mask for _ in range(q.shape[-3])])
             segment_ids = splash.SegmentIds(q=q_segment_ids, kv=kv_segment_ids)
             block_q, block_kv = min(q.shape[-2], 512), min(k.shape[-2], 1024)
