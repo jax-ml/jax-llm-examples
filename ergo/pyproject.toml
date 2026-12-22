@@ -1,0 +1,33 @@
+[project]
+name = "ergo_jax"
+version = "0.1.0"
+description = "JAX implementation of Amazon Ergo"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+
+dependencies = [
+    "jax",
+    "torch",
+    "transformers>=5.25.0",
+    "tqdm",
+    "numpy",
+    "etils[epath]",
+    "flatbuffers",
+    "tensorstore",
+    "gcsfs",
+    "huggingface_hub",
+    "safetensors",
+]
+
+[[tool.uv.index]]
+name = "pytorch"
+url = "https://download.pytorch.org/whl/cpu"
+
+[build-system]
+requires = ["setuptools>=61.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["ergo_jax*"]
+namespaces = false
