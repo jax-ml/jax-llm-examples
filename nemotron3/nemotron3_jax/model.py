@@ -914,16 +914,22 @@ def mamba_block(x: jax.Array, segment_ids: jax.Array, layer: MambaLayer, cache: 
             out_sharding=out_sharding
         )
 
-    right_padding = jnp.max(_count_right_padding(segment_ids))
+    right_padding = _count_right_padding(segment_ids)
     with jax.named_scope("roll_act_right"):
-        # if we're doing prefill that's not right aligned, we roll the state to the right
+        # if we're doing prefill that's not right aligned, we roll each sequence to the right by its own right padding
         if x.shape[1] > 1:
             def shift_right(x, segment_ids):
-                x, segment_ids = jnp.roll(x, right_padding, axis=1), jnp.roll(segment_ids, right_padding, axis=1)
-                segment_ids = jnp.where(jnp.arange(segment_ids.shape[1]) > right_padding, segment_ids, 0)
+                _roll_rows = lambda a, shifts: jax.vmap(lambda row, s: jnp.roll(row, s, axis=0))(a, shifts)
+                x = auto_axes(_roll_rows, out_sharding=_specof(x))(x, right_padding)
+                segment_ids = auto_axes(_roll_rows, out_sharding=_specof(segment_ids))(segment_ids, right_padding)
+                valid_mask = auto_axes(
+                    lambda rp: jnp.arange(segment_ids.shape[1])[None, :] >= rp[:, None],
+                    out_sharding=_specof(segment_ids),
+                )(right_padding)
+                segment_ids = jnp.where(valid_mask, segment_ids, 0)
                 return x, segment_ids
 
-            x, segment_ids = jax.lax.cond(right_padding > 0, shift_right, lambda *args: args, x, segment_ids)
+            x, segment_ids = jax.lax.cond(jnp.any(right_padding > 0), shift_right, lambda *args: args, x, segment_ids)
 
 
     x = x.astype(cfg.mamba_dtype)
@@ -1093,7 +1099,11 @@ def mamba_block(x: jax.Array, segment_ids: jax.Array, layer: MambaLayer, cache: 
 
     with jax.named_scope("roll_act_left"):
         if x.shape[1] > 1:
-            out = jax.lax.cond(right_padding > 0, partial(jnp.roll, shift=-right_padding, axis=1), lambda x: x, out)
+            def shift_left(out):
+                _roll_rows = lambda a, shifts: jax.vmap(lambda row, s: jnp.roll(row, -s, axis=0))(a, shifts)
+                return auto_axes(_roll_rows, out_sharding=_specof(out))(out, right_padding)
+
+            out = jax.lax.cond(jnp.any(right_padding > 0), shift_left, lambda x: x, out)
 
     return out, MambaCacheEntry(ssm_state, conv_states)
 
@@ -1114,7 +1124,7 @@ def _route_tokens_to_moe_experts(
     group_scores = jnp.sum(jax.lax.top_k(scores_for_choice, k=2, axis=-1)[0], -1)
     group_choices = jax.lax.top_k(group_scores, k=cfg.moe_router_topk_groups)[1]
     group_choice_mask = jnp.any(jnp.arange(cfg.moe_router_n_groups)[:, None] == group_choices[..., None, :], axis=-1)
-    scores_for_choice = jnp.where(group_choice_mask[:, None], scores_for_choice, -jnp.inf)
+    scores_for_choice = jnp.where(group_choice_mask[..., None], scores_for_choice, -jnp.inf)
     scores_for_choice = scores_for_choice.reshape(scores_for_choice.shape[:-2] + (-1,))
     topk_idx = jax.lax.top_k(scores_for_choice, k=cfg.moe_experts_per_tok)[1]
     topk_weights = jnp.take_along_axis(scores, topk_idx, axis=-1)
