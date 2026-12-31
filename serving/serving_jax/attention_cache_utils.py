@@ -196,7 +196,7 @@ def _kvcache_insert_sequences(
     batch_idxs, actual_lens, update_mask = jnp.array(batch_idxs), jnp.array(actual_lens), jnp.array(update_mask)
     uninitialized_cache = jnp.logical_or(cache.iter < 0, erase)
     start_time = jnp.where(
-        uninitialized_cache, jnp.max(actual_lens) - actual_lens, (cache.iter - actual_lens) % cache.size
+        uninitialized_cache, (jnp.max(actual_lens) - actual_lens) % cache.size, (cache.iter - actual_lens) % cache.size
     )
     batch_idxs = jnp.where(update_mask, batch_idxs, 2**30)  # send masked to nowhere
     kvs, max_seq_len = _transpose_attention_tree(kvs, time_axis=cache.time_axis)
@@ -225,7 +225,7 @@ def _kvcache_insert_sequences(
     cache_starts = cache.starts.at[batch_idxs].set(
         start_time, mode="drop", out_sharding=jax.typeof(cache.starts).sharding.spec
     )
-    cache_iter = jnp.where(uninitialized_cache, jnp.max(actual_lens), cache.iter)
+    cache_iter = jnp.where(uninitialized_cache, jnp.max(actual_lens) % cache.size, cache.iter)
 
     buffer_names = [field.name for field in dataclasses.fields(cache)][: len(cache_kvs)]
     return dataclasses.replace(
@@ -317,7 +317,7 @@ def _gemma_kvcache_insert_sequences(cache, kvs, batch_idxs, actual_lens, update_
         lens_l = jnp.minimum(actual_lens, size_l)  # this layer only retains up to its own window
         uninitialized = jnp.logical_or(cache.iters[l] < 0, erase)
         # right-align each request so it ends exactly at the (shared) write cursor `iters[l]`; fresh cache: pack to max
-        start_time = jnp.where(uninitialized, jnp.max(lens_l) - lens_l, (cache.iters[l] - lens_l) % size_l)
+        start_time = jnp.where(uninitialized, (jnp.max(lens_l) - lens_l) % size_l, (cache.iters[l] - lens_l) % size_l)
         time_indices = (jnp.arange(size_l)[None, :] + start_time[:, None]) % size_l  # [E, size_l], physical positions
 
         def _scatter(x, u):
@@ -332,7 +332,7 @@ def _gemma_kvcache_insert_sequences(cache, kvs, batch_idxs, actual_lens, update_
         new_starts[l] = cache.starts[l].at[batch_idxs].set(
             start_time, mode="drop", out_sharding=jax.typeof(cache.starts[l]).sharding.spec
         )
-        new_iters[l] = jnp.where(uninitialized, jnp.max(lens_l), cache.iters[l])
+        new_iters[l] = jnp.where(uninitialized, jnp.max(lens_l) % size_l, cache.iters[l])
     return dataclasses.replace(cache, k=new_k, v=new_v, iters=new_iters, starts=new_starts)
 
 
