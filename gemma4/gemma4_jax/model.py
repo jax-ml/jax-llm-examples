@@ -714,22 +714,24 @@ class KVCache(_Init):
         return cache
 
     def unroll_kvs(self, idx: int):
-        min_start = jnp.min(self.starts[idx])
+        size = self.sizes[idx]
+        fill_lens = self.fill_len(self.iters[idx], self.starts[idx], size)
+        new_iter = jnp.max(fill_lens)
+        earliest_start = jnp.where(self.iters[idx] >= 0, (self.iters[idx] - new_iter) % size, 0)
         k, v = self.k[idx], self.v[idx]
         kvs_unrolled = []
         for buf in [k, v]:
             if buf is None:
                 kvs_unrolled.append(None)
                 continue
-            if is_type(k, QuantArray):
-                quant_unrolled = jnp.roll(buf.quant, -min_start, axis=self.time_axis)
-                scale_unrolled = jnp.roll(buf.scale, -min_start, axis=self.time_axis)
+            if is_type(buf, QuantArray):
+                quant_unrolled = jnp.roll(buf.quant, -earliest_start, axis=self.time_axis)
+                scale_unrolled = jnp.roll(buf.scale, -earliest_start, axis=self.time_axis)
                 buf = dataclasses.replace(buf, quant=quant_unrolled, scale=scale_unrolled)
             else:
-                buf = jnp.roll(buf, -min_start, axis=self.time_axis)
+                buf = jnp.roll(buf, -earliest_start, axis=self.time_axis)
             kvs_unrolled.append(buf)
-        new_starts = (self.starts[idx] - min_start) % self.sizes[idx]
-        new_iter = jnp.maximum(self.iters[idx], 0) - min_start
+        new_starts = jnp.where(self.iters[idx] >= 0, new_iter - fill_lens, 0)
         return tuple(kvs_unrolled), new_iter, new_starts
 
     @staticmethod
